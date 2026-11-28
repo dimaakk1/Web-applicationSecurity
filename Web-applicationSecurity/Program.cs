@@ -155,8 +155,10 @@ namespace Web_applicationSecurity
             app.UseHttpsRedirection();
 
             app.UseAuthentication();
-            app.UseAuthorization();
+            // Audit after authentication (to know the user) but before
+            // authorization, so denied 401/403 requests are logged too.
             app.UseMiddleware<AuditMiddleware>();
+            app.UseAuthorization();
 
             app.MapControllers();
 

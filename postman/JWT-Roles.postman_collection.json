@@ -1,0 +1,233 @@
+{
+  "info": {
+    "name": "Bank API - JWT roles",
+    "description": "Run requests top to bottom. Login requests save tokens into collection variables; CSRF requests save the X-CSRF-TOKEN header needed by POST/PUT/DELETE.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "https://localhost:7021" },
+    { "key": "adminToken", "value": "" },
+    { "key": "managerToken", "value": "" },
+    { "key": "userToken", "value": "" },
+    { "key": "adminCsrf", "value": "" },
+    { "key": "managerCsrf", "value": "" },
+    { "key": "userCsrf", "value": "" },
+    { "key": "createdId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "01 Login Admin -> 200 + JWT",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set('adminToken', pm.response.json().token);"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"Admin123!\"\n}" },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "02 Login Manager -> 200 + JWT",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set('managerToken', pm.response.json().token);"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"username\": \"manager\",\n  \"password\": \"Manager123!\"\n}" },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "03 Login User -> 200 + JWT",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set('userToken', pm.response.json().token);"
+      ] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "body": { "mode": "raw", "raw": "{\n  \"username\": \"user\",\n  \"password\": \"User123!\"\n}" },
+        "url": "{{baseUrl}}/api/auth/login"
+      }
+    },
+    {
+      "name": "04 GET accounts without token -> 401",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 401', () => pm.response.to.have.status(401));"
+      ] } }],
+      "request": {
+        "auth": { "type": "noauth" },
+        "method": "GET",
+        "url": "{{baseUrl}}/api/BankAccounts"
+      }
+    },
+    {
+      "name": "05 GET accounts as User -> 200",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set('userCsrf', pm.response.headers.get('X-CSRF-TOKEN'));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
+        "method": "GET",
+        "url": "{{baseUrl}}/api/BankAccounts"
+      }
+    },
+    {
+      "name": "06 GET admin-only as User -> 403",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 403', () => pm.response.to.have.status(403));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
+        "method": "GET",
+        "url": "{{baseUrl}}/api/BankAccounts/admin-only"
+      }
+    },
+    {
+      "name": "07 GET admin-only as Admin -> 200",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+        "method": "GET",
+        "url": "{{baseUrl}}/api/BankAccounts/admin-only"
+      }
+    },
+    {
+      "name": "08 GET manager route as Manager -> 200",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{managerToken}}", "type": "string" }] },
+        "method": "GET",
+        "url": "{{baseUrl}}/api/BankAccounts/manager"
+      }
+    },
+    {
+      "name": "09 GET manager route as User -> 403",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 403', () => pm.response.to.have.status(403));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
+        "method": "GET",
+        "url": "{{baseUrl}}/api/BankAccounts/manager"
+      }
+    },
+    {
+      "name": "10 GET accounts as Manager (gets CSRF) -> 200",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set('managerCsrf', pm.response.headers.get('X-CSRF-TOKEN'));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{managerToken}}", "type": "string" }] },
+        "method": "GET",
+        "url": "{{baseUrl}}/api/BankAccounts"
+      }
+    },
+    {
+      "name": "11 POST account as Manager -> 201",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 201', () => pm.response.to.have.status(201));",
+        "pm.collectionVariables.set('createdId', pm.response.json().id);"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{managerToken}}", "type": "string" }] },
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-CSRF-TOKEN", "value": "{{managerCsrf}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"ownerName\": \"Created by Manager (JWT)\",\n  \"balance\": 5000\n}" },
+        "url": "{{baseUrl}}/api/BankAccounts"
+      }
+    },
+    {
+      "name": "12 POST account as User -> 403",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 403', () => pm.response.to.have.status(403));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{userToken}}", "type": "string" }] },
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-CSRF-TOKEN", "value": "{{userCsrf}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"ownerName\": \"Created by User\",\n  \"balance\": 100\n}" },
+        "url": "{{baseUrl}}/api/BankAccounts"
+      }
+    },
+    {
+      "name": "13 PUT account as Manager -> 204",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 204', () => pm.response.to.have.status(204));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{managerToken}}", "type": "string" }] },
+        "method": "PUT",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "X-CSRF-TOKEN", "value": "{{managerCsrf}}" }
+        ],
+        "body": { "mode": "raw", "raw": "{\n  \"id\": {{createdId}},\n  \"ownerName\": \"Updated by Manager (JWT)\",\n  \"balance\": 7000\n}" },
+        "url": "{{baseUrl}}/api/BankAccounts/{{createdId}}"
+      }
+    },
+    {
+      "name": "14 DELETE account as Manager -> 403",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 403', () => pm.response.to.have.status(403));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{managerToken}}", "type": "string" }] },
+        "method": "DELETE",
+        "header": [{ "key": "X-CSRF-TOKEN", "value": "{{managerCsrf}}" }],
+        "url": "{{baseUrl}}/api/BankAccounts/{{createdId}}"
+      }
+    },
+    {
+      "name": "15 GET accounts as Admin (gets CSRF) -> 200",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 200', () => pm.response.to.have.status(200));",
+        "pm.collectionVariables.set('adminCsrf', pm.response.headers.get('X-CSRF-TOKEN'));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+        "method": "GET",
+        "url": "{{baseUrl}}/api/BankAccounts"
+      }
+    },
+    {
+      "name": "16 DELETE account as Admin -> 204",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 204', () => pm.response.to.have.status(204));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+        "method": "DELETE",
+        "header": [{ "key": "X-CSRF-TOKEN", "value": "{{adminCsrf}}" }],
+        "url": "{{baseUrl}}/api/BankAccounts/{{createdId}}"
+      }
+    },
+    {
+      "name": "17 GET accounts with tampered JWT -> 401",
+      "event": [{ "listen": "test", "script": { "exec": [
+        "pm.test('Status 401', () => pm.response.to.have.status(401));"
+      ] } }],
+      "request": {
+        "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}x", "type": "string" }] },
+        "method": "GET",
+        "url": "{{baseUrl}}/api/BankAccounts"
+      }
+    }
+  ]
+}

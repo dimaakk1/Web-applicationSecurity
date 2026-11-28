@@ -60,5 +60,43 @@ public sealed class JwtTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, accounts.StatusCode);
     }
 
+    private async Task<HttpClient> LoginAsync(string username, string password)
+    {
+        var client = CreateClient();
+        using var login = await client.PostAsJsonAsync("/api/auth/login", new { username, password });
+        var token = (await login.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        return client;
+    }
+
+    [Fact(DisplayName = "J4 Admin reads audit notes incl. denied 403 of user")]
+    public async Task AdminReadsAuditIncludingDenied()
+    {
+        using var user = await LoginAsync("user", "User123!");
+        using (var denied = await user.GetAsync("/api/BankAccounts/admin-only"))
+            Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+
+        using var admin = await LoginAsync("admin", "Admin123!");
+        using var response = await admin.GetAsync("/api/Audit?username=user&statusCode=403");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var notes = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Contains(notes.EnumerateArray(),
+            n => n.GetProperty("path").GetString() == "/api/BankAccounts/admin-only");
+    }
+
+    [Fact(DisplayName = "J5 User reads own audit (/me) -> 200, all audit -> 403")]
+    public async Task UserSeesOnlyOwnAudit()
+    {
+        using var user = await LoginAsync("user", "User123!");
+        using (var all = await user.GetAsync("/api/Audit"))
+            Assert.Equal(HttpStatusCode.Forbidden, all.StatusCode);
+
+        using var me = await user.GetAsync("/api/Audit/me");
+        Assert.Equal(HttpStatusCode.OK, me.StatusCode);
+        var notes = await me.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.NotEmpty(notes.EnumerateArray());
+        Assert.All(notes.EnumerateArray(), n => Assert.Equal("user", n.GetProperty("username").GetString()));
+    }
+
     public void Dispose() => _factory.Dispose();
 }
