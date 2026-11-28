@@ -4,6 +4,10 @@ using BANK.DAL.Data;
 using BANK.DAL.Entity;
 using BANK.DAL.Repository;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
+using System.Security.Claims;
+using System.Text;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
@@ -28,13 +32,46 @@ namespace Web_applicationSecurity
      .AddRoles<IdentityRole>()
      .AddEntityFrameworkStores<AppDbContext>();
 
+            var jwtSection = builder.Configuration.GetSection("Jwt");
+
+            // "BasicOrJwt" forwards to JwtBearer for "Bearer ..." headers,
+            // otherwise to Basic, so both schemes work on [Authorize] endpoints.
             builder.Services
-    .AddAuthentication("Basic")
+    .AddAuthentication("BasicOrJwt")
+    .AddPolicyScheme("BasicOrJwt", "Basic or JWT", options =>
+    {
+        options.ForwardDefaultSelector = context =>
+        {
+            string? header = context.Request.Headers.Authorization;
+            return header != null &&
+                   header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+                ? JwtBearerDefaults.AuthenticationScheme
+                : "Basic";
+        };
+    })
     .AddScheme<
         AuthenticationSchemeOptions,
         BasicAuthenticationHandler>(
         "Basic",
-        null);
+        null)
+    .AddJwtBearer(options =>
+    {
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidIssuer = jwtSection["Issuer"],
+            ValidateAudience = true,
+            ValidAudience = jwtSection["Audience"],
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = new SymmetricSecurityKey(
+                Encoding.UTF8.GetBytes(jwtSection["Key"]!)),
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.FromMinutes(1),
+            NameClaimType = ClaimTypes.Name,
+            RoleClaimType = ClaimTypes.Role
+        };
+    });
 
             builder.Services.AddAuthorization();
 
@@ -54,6 +91,14 @@ namespace Web_applicationSecurity
                     Description = "Enter username and password"
                 });
 
+                options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
+                {
+                    Type = SecuritySchemeType.Http,
+                    Scheme = "bearer",
+                    BearerFormat = "JWT",
+                    Description = "Paste the token from POST /api/auth/login"
+                });
+
                 options.AddSecurityRequirement(new OpenApiSecurityRequirement
     {
         {
@@ -63,6 +108,22 @@ namespace Web_applicationSecurity
                 {
                     Type = ReferenceType.SecurityScheme,
                     Id = "Basic"
+                }
+            },
+            Array.Empty<string>()
+        }
+    });
+
+                // Separate requirement = Basic OR Bearer (not both at once).
+                options.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        {
+            new OpenApiSecurityScheme
+            {
+                Reference = new OpenApiReference
+                {
+                    Type = ReferenceType.SecurityScheme,
+                    Id = "Bearer"
                 }
             },
             Array.Empty<string>()
